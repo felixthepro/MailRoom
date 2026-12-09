@@ -27,6 +27,8 @@ h1{font-size:22px;font-weight:500;margin:0;line-height:1.1;margin-inline-end:aut
 .tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
 .tab{border:0;background:none;border-radius:999px;padding:8px 16px;min-height:40px;display:flex;align-items:center;gap:8px;font-weight:500;color:var(--mute)}
 .tab[aria-selected=true]{background:var(--sel);color:var(--ink)}
+.tab{white-space:nowrap}
+@media(max-width:600px){.tabs{width:100%}.tab{flex:1;justify-content:center;padding:8px 10px}}
 .tab .n{font-size:13px;background:var(--chip);color:var(--acc);border-radius:999px;padding:0 8px;line-height:20px}
 .tab[aria-selected=true] .n{background:var(--card)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 max(3vw,14px) 12px}
@@ -53,6 +55,7 @@ select,.btn{min-height:44px;border:1px solid var(--line);background:var(--card);
 .note{padding:28px 20px;color:var(--mute);text-align:center}
 .note.err{background:var(--warn);color:var(--warnink);border-radius:12px;margin:12px;text-align:start}
 .more{display:block;margin:12px auto}
+.note.err p{margin:0 0 12px}.note.err .code{font-size:13px;opacity:.75;margin:12px 0 0}
 .reader{padding:20px clamp(16px,3vw,32px)}
 .reader h2{font-size:22px;font-weight:400;line-height:1.25;margin:0 0 16px;text-wrap:balance}
 .back{display:none}
@@ -131,12 +134,12 @@ function summarize(t){
 }
 function errText(e){
   const c=e&&e.code;
-  if(c==='none')return'Open this page in Claude (claude.ai or the Claude app) to load your Gmail.';
-  if(c==='needs_reauth')return'Gmail needs reconnecting. Reconnect it in claude.ai → Settings → Connectors, then press Refresh.';
-  if(c==='server_not_connected')return'Gmail is not connected for you. Add it in claude.ai → Settings → Connectors.';
+  if(c==='none')return'This view could not reach Claude’s Gmail connection. Open MailRoom while signed in to Claude: in the Claude app go to Artifacts, or open the link in your phone’s browser on claude.ai. Then press Try again.';
+  if(c==='needs_reauth')return'Gmail needs reconnecting. Reconnect it in Claude → Settings → Connectors, then press Try again.';
+  if(c==='server_not_connected')return'Gmail is not connected on this account. Add it in Claude → Settings → Connectors, then press Try again.';
   if(c==='selection_required')return'You have more than one Gmail connected. Choose one in the prompt Claude shows.';
-  if(c==='not_in_manifest')return'Gmail was turned off for this page. Turn it back on from the page’s connector settings.';
-  if(c==='approval_required')return'This page needs your OK to read Gmail. Press Refresh to allow it.';
+  if(c==='not_in_manifest')return'Gmail was turned off for this page on this device. Press Allow Gmail to turn it back on.';
+  if(c==='approval_required'||c==='consent_required'||c==='not_granted')return'MailRoom needs your OK to read Gmail on this device.';
   if(c==='blocked_by_policy')return'Reading Gmail is not available here.';
   if(c==='held_export')return e.message||'Connectors cannot run on this page for you.';
   if(c==='server_unavailable'||c==='upstream_error')return'Gmail did not answer just now. Showing what was loaded before. Press Refresh to try again.';
@@ -163,10 +166,15 @@ async function fill(k,ids,refresh){
 function onSearch(k,ev,append){
   const s=st[k];
   if(ev.type==='error'){
-    s.err=ev.error;s.loaded=true;
-    if(DENY.includes(ev.error.code)){s.ids=[];sums.clear()}
+    const e=ev.error||{};
+    // a watch never shows Claude's "allow" prompt; a direct call does, so ask once per load
+    if(e.code==='approval_required'&&!asked){asked=true;pull();return}
+    if(e.retryable&&!retried[k]){retried[k]=true;setTimeout(()=>pullTab(k,false),e.retryAfterMs||1500+Math.random()*1500);return}
+    s.err=e;s.loaded=true;
+    if(DENY.includes(e.code)){s.ids=[];sums.clear()}
     render();return;
   }
+  retried[k]=false;
   const p=ev.result.payload||{};
   const ids=(p.threads||[]).map(t=>t.id).filter(Boolean);
   s.err=null;s.loaded=true;
@@ -207,7 +215,11 @@ function render(){
   $('#upd').textContent=s.storedAt?'Updated '+fmtDate(new Date(s.storedAt)):'';
   const rows=visible(tab);
   let h='';
-  if(s.err)h+='<p class="note err">'+esc(errText(s.err))+'</p>';
+  if(s.err){
+    const c=s.err.code,ask=['approval_required','consent_required','not_granted','not_in_manifest'].includes(c);
+    h+='<div class="note err"><p>'+esc(errText(s.err))+'</p><button class="btn pri" data-act="retry">'+(ask?'Allow Gmail':'Try again')+'</button>'
+      +'<p class="code">Code: '+esc(c||'unknown')+'</p></div>';
+  }
   if(!s.loaded)h+='<p class="note">Loading your mail…</p>';
   else if(!rows.length&&!s.err)h+='<p class="note">'+(st[tab].ids.length&&!$('#q').value&&!$('#ver').value?'Loading messages…':'Nothing here'+($('#q').value||$('#ver').value?' for this filter.':' yet.'))+'</p>';
   h+='<ul class="list">'+rows.map(t=>{
@@ -279,29 +291,42 @@ $('#list').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)op
 $('#list').addEventListener('keydown',e=>{const r=e.target.closest('.row');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openThread(r.dataset.id)}});
 $('#reader').addEventListener('click',e=>{if(e.target.id==='back')closeReader()});
 addEventListener('hashchange',()=>setTab(location.hash.slice(1)));
-$('#refresh').addEventListener('click',async()=>{
-  if(!mcp)return;
+// a direct call (not a watch), so Claude can show its "allow Gmail" prompt when needed
+async function pullTab(k,force){
+  try{const r=await mcp.callTool(S,'search_threads',{query:TABS[k].q,pageSize:25},{cache:{refresh:!!force,staleTime:60000,gcTime:86400000}});onSearch(k,{type:'data',result:r},false);fill(k,st[k].ids,!!force)}
+  catch(e){onSearch(k,{type:'error',error:e})}
+}
+let busy=false;
+async function pull(){
+  if(busy)return;busy=true;
   const b=$('#refresh');b.disabled=true;b.textContent='Refreshing…';
   try{
-    // a direct call (not a watch) so Claude can ask for Gmail access if needed
-    for(const k in TABS){
-      try{const r=await mcp.callTool(S,'search_threads',{query:TABS[k].q,pageSize:25},{cache:{refresh:true,staleTime:60000,gcTime:86400000}});onSearch(k,{type:'data',result:r},false);fill(k,st[k].ids,true)}
-      catch(e){onSearch(k,{type:'error',error:e})}
-    }
-  }finally{b.disabled=false;b.textContent='Refresh'}
-});
+    if(!mcp){await connect();return}
+    for(const k in TABS){st[k].err=null;retried[k]=true}
+    render();
+    for(const k in TABS)await pullTab(k,true);
+    if(!watching)startWatches();
+  }finally{busy=false;b.disabled=false;b.textContent='Refresh'}
+}
+$('#refresh').addEventListener('click',pull);
+$('#list').addEventListener('click',e=>{if(e.target.dataset.act==='retry')pull()});
+
+let asked=false,watching=false;const retried={};
+function startWatches(){watching=true;for(const k in TABS)watch(k)}
+// the Claude runtime can appear a moment after the page starts (slower on phones), so wait for it
+async function connect(){
+  for(const k in TABS){st[k].loaded=false;st[k].err=null}
+  render();
+  let t=0;
+  while(!(window.claude&&window.claude.use)&&t<20000){await new Promise(r=>setTimeout(r,200));t+=200}
+  try{mcp=window.claude&&window.claude.use?await window.claude.use('mcp'):null}catch(e){mcp=null}
+  if(!mcp){for(const k in TABS){st[k].loaded=true;st[k].err={code:'none'}}render();return}
+  startWatches();
+}
 
 const start=(location.hash.slice(1)in TABS)?location.hash.slice(1):(store.get('mailroom-tab')||'gassim');
 setTab(start);
-(async()=>{
-  try{mcp=window.claude&&await window.claude.use('mcp')}catch(e){mcp=null}
-  if(!mcp){
-    for(const k in TABS){st[k].loaded=true;st[k].err={code:'none'}}
-    $('#list').innerHTML='<p class="note err">Open this page in Claude (claude.ai or the Claude app) to load your Gmail.</p>';
-    return;
-  }
-  for(const k in TABS)watch(k);
-})();
+connect();
 }
 </script>
 </body>
