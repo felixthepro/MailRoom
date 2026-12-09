@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MailRoom</title>
+<meta name="description" content="MailRoom: GasSim bug reports and PlannerMayhem mail from Gmail, side by side.">
+<meta name="theme-color" content="#0b57d0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MailRoom">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fc,#111318);--card:light-dark(#fff,#1c1f25);--ink:light-dark(#1f1f1f,#e3e3e3);--mute:light-dark(#5f6368,#a3a7ae);--line:light-dark(#e3e6ea,#2d3139);--acc:light-dark(#0b57d0,#a8c7fa);--sel:light-dark(#d3e3fd,#25385a);--chip:light-dark(#e8f0fe,#243250);--hov:light-dark(#f2f6fc,#23272e);--warn:light-dark(#fce8e6,#3a2222);--warnink:light-dark(#b3261e,#f2b8b5)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(3vw,14px) 10px}
+h1{font-size:22px;font-weight:500;margin:0;line-height:1.1;margin-inline-end:auto;display:flex;align-items:center;gap:10px}
+.logo{width:32px;height:32px;flex:none}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tab{border:0;background:none;border-radius:999px;padding:8px 16px;min-height:40px;display:flex;align-items:center;gap:8px;font-weight:500;color:var(--mute);white-space:nowrap}
+.tab[aria-selected=true]{background:var(--sel);color:var(--ink)}
+.tab .n{font-size:13px;background:var(--chip);color:var(--acc);border-radius:999px;padding:0 8px;line-height:20px}
+.tab[aria-selected=true] .n{background:var(--card)}
+@media(max-width:600px){.tabs{width:100%}.tab{flex:1;justify-content:center;padding:8px 10px}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 max(3vw,14px) 12px}
+.search{flex:1 1 220px;display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:44px}
+.search input{border:0;background:none;outline:0;width:100%;font-size:16px;padding:10px 6px}
+select,.btn{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 16px}
+.btn:hover{background:var(--hov)}
+.btn.pri{background:var(--acc);color:var(--card);border-color:var(--acc)}
+.upd{font-size:13px;color:var(--mute);white-space:nowrap}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 max(3vw,14px) 24px}
+@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);height:calc(100vh - 140px);min-height:480px}.pane{overflow:auto}}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.list{list-style:none;margin:0;padding:4px 0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:hover{background:var(--hov)}
+.row[aria-current=true]{background:var(--sel)}
+.who{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.when{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.subj{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snip{grid-column:1/-1;font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unread .who,.unread .subj{color:var(--ink);font-weight:700}
+.chip{display:inline-block;font-size:13px;line-height:20px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--acc);margin-inline-end:6px;font-weight:500;white-space:nowrap}
+.note{padding:28px 20px;color:var(--mute);text-align:center}
+.note.err{background:var(--warn);color:var(--warnink);border-radius:12px;margin:12px;text-align:start}
+.note.err p{margin:0 0 12px}
+.more{display:block;margin:12px auto}
+.reader{padding:20px clamp(16px,3vw,32px)}
+.reader h2{font-size:22px;font-weight:400;line-height:1.25;margin:0 0 16px;text-wrap:balance}
+.back{display:none}
+.msg{border-top:1px solid var(--line);padding:16px 0}
+.msg:first-of-type{border-top:0;padding-top:4px}
+.mh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-bottom:10px}
+.mh b{font-weight:500}.mh span{font-size:14px;color:var(--mute)}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+table.meta{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 14px;background:var(--bg);border-radius:10px;overflow:hidden}
+.meta td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.meta tr:last-child td{border-bottom:0}
+.meta td:first-child{color:var(--mute);width:7em;white-space:nowrap}
+.att{font-size:14px;color:var(--mute);margin-top:10px}
+.pic{display:block;max-width:100%;height:auto;margin-top:12px;border:1px solid var(--line);border-radius:10px}
+.open{display:inline-flex;align-items:center;min-height:40px;color:var(--acc);font-weight:500;text-decoration:none;margin-top:12px}
+.empty{display:grid;place-items:center;height:100%;min-height:200px;color:var(--mute);text-align:center;padding:24px}
+@media(max-width:899px){body.reading .listpane,body.reading .bar{display:none}body:not(.reading) .readpane{display:none}.back{display:inline-flex;align-items:center;margin-bottom:12px}}
+.gate{max-width:520px;margin:8vh auto;padding:28px 24px;background:var(--card);border:1px solid var(--line);border-radius:20px;text-align:center}
+.gate .logo{width:64px;height:64px;margin-bottom:12px}
+.gate h2{font-size:24px;font-weight:500;margin:0 0 8px}
+.gate p{color:var(--mute);margin:0 0 18px}
+.gate input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;background:var(--bg);margin-bottom:12px}
+.gate small{display:block;color:var(--mute);margin-top:14px;font-size:13px}
+.out{font-size:14px;color:var(--mute);background:none;border:0;min-height:44px;padding:0 8px;text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><img class="logo" src="icons/logo.svg" alt="">MailRoom</h1>
+  <nav class="tabs" role="tablist" aria-label="Projects" id="tabs" hidden>
+    <button class="tab" role="tab" id="t-gassim" data-tab="gassim" aria-selected="true">GasSim bugs <span class="n" id="n-gassim">–</span></button>
+    <button class="tab" role="tab" id="t-planner" data-tab="planner" aria-selected="false">PlannerMayhem <span class="n" id="n-planner">–</span></button>
+  </nav>
+</header>
+
+<section class="gate" id="gate" hidden>
+  <img class="logo" src="icons/logo.svg" alt="">
+  <div id="gate-setup" hidden>
+    <h2>Connect MailRoom to Google</h2>
+    <p>Paste the OAuth Client ID from your Google Cloud project. It is saved on this device only.</p>
+    <input id="cid" placeholder="1234…apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="Google OAuth Client ID">
+    <button class="btn pri" id="save-cid">Save</button>
+    <small>See SETUP.md in the MailRoom repo for the 5-minute Google setup.</small>
+  </div>
+  <div id="gate-signin" hidden>
+    <h2>Sign in to Gmail</h2>
+    <p>MailRoom reads your Gmail directly, read-only. Nothing leaves your device except requests to Google.</p>
+    <button class="btn pri" id="signin">Sign in with Google</button>
+    <p class="err-line" id="gate-err" hidden></p>
+    <small><button class="out" id="reset-cid">Change Client ID</button></small>
+  </div>
+</section>
+
+<div id="app" hidden>
+<div class="bar">
+  <label class="search"><span aria-hidden="true">⌕</span><input id="q" type="search" placeholder="Search this tab" aria-label="Search this tab"></label>
+  <select id="ver" aria-label="GasSim version"><option value="">All versions</option></select>
+  <button class="btn" id="refresh">Refresh</button>
+  <span class="upd" id="upd"></span>
+  <button class="out" id="signout">Sign out</button>
+</div>
+<main class="split">
+  <section class="pane listpane" aria-label="Messages"><div id="list"><p class="note">Loading your mail…</p></div></section>
+  <section class="pane readpane" aria-label="Reader"><div id="reader" class="reader"><div class="empty">Pick a message to read it here.</div></div></section>
+</main>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js"></script>
+</body>
+</html>
