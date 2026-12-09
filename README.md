@@ -1,3 +1,5 @@
+<img src="logo-wordmark.svg" alt="MailRoom" width="300">
+
 # MailRoom
 
 A small two-tab mail dashboard that splits one Gmail inbox into two projects:
