@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MailRoom</title>
+<meta name="claude:search" content="MailRoom is a two-tab mail dashboard that reads Gmail live and splits it into GasSim bug reports and PlannerMayhem business mail. Each tab has its own list with search, and a reader pane that shows the full message, with bug-report details laid out as a table. Looks like a stripped-down Gmail: white cards on a pale blue-grey ground with blue accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, practical, like a mail client — nothing to read but the mail.
+   IDEA: a Gmail inbox cut in two, one drawer per project.
+   PICTURE: the working list + reader itself, right under a slim title bar.
+   COLOUR and TYPE: Gmail's own pale ground, white cards, one blue; Roboto.
+   LAYOUT: tabs on top; list left, reader right on laptops; list then reader on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fc,#111318);--card:light-dark(#fff,#1c1f25);--ink:light-dark(#1f1f1f,#e3e3e3);--mute:light-dark(#5f6368,#a3a7ae);--line:light-dark(#e3e6ea,#2d3139);--acc:light-dark(#0b57d0,#a8c7fa);--sel:light-dark(#d3e3fd,#25385a);--chip:light-dark(#e8f0fe,#243250);--hov:light-dark(#f2f6fc,#23272e);--warn:light-dark(#fce8e6,#3a2222);--warnink:light-dark(#b3261e,#f2b8b5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(3vw,14px) 10px}
+h1{font-size:22px;font-weight:500;margin:0;line-height:1.1;margin-inline-end:auto}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tab{border:0;background:none;border-radius:999px;padding:8px 16px;min-height:40px;display:flex;align-items:center;gap:8px;font-weight:500;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--sel);color:var(--ink)}
+.tab .n{font-size:13px;background:var(--chip);color:var(--acc);border-radius:999px;padding:0 8px;line-height:20px}
+.tab[aria-selected=true] .n{background:var(--card)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 max(3vw,14px) 12px}
+.search{flex:1 1 220px;display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:44px}
+.search input{border:0;background:none;outline:0;width:100%;font-size:16px;padding:10px 6px}
+select,.btn{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 16px}
+.btn:hover{background:var(--hov)}
+.btn.pri{background:var(--acc);color:var(--card);border-color:var(--acc)}
+.upd{font-size:13px;color:var(--mute);white-space:nowrap}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 max(3vw,14px) 24px}
+@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);height:calc(100vh - 140px);min-height:480px}.pane{overflow:auto}}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.list{list-style:none;margin:0;padding:4px 0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:hover{background:var(--hov)}
+.row[aria-current=true]{background:var(--sel)}
+.who{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.when{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.subj{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snip{grid-column:1/-1;font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unread .who,.unread .subj{color:var(--ink);font-weight:700}
+.chip{display:inline-block;font-size:13px;line-height:20px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--acc);margin-inline-end:6px;font-weight:500;white-space:nowrap}
+.note{padding:28px 20px;color:var(--mute);text-align:center}
+.note.err{background:var(--warn);color:var(--warnink);border-radius:12px;margin:12px;text-align:start}
+.more{display:block;margin:12px auto}
+.reader{padding:20px clamp(16px,3vw,32px)}
+.reader h2{font-size:22px;font-weight:400;line-height:1.25;margin:0 0 16px;text-wrap:balance}
+.back{display:none}
+.msg{border-top:1px solid var(--line);padding:16px 0}
+.msg:first-of-type{border-top:0;padding-top:4px}
+.mh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-bottom:10px}
+.mh b{font-weight:500}.mh span{font-size:14px;color:var(--mute)}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+table.meta{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 14px;background:var(--bg);border-radius:10px;overflow:hidden}
+.meta td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.meta tr:last-child td{border-bottom:0}
+.meta td:first-child{color:var(--mute);width:7em;white-space:nowrap}
+.att{font-size:14px;color:var(--mute);margin-top:10px}
+.open{display:inline-flex;align-items:center;min-height:40px;color:var(--acc);font-weight:500;text-decoration:none;margin-top:12px}
+.empty{display:grid;place-items:center;height:100%;min-height:200px;color:var(--mute);text-align:center;padding:24px}
+@media(max-width:899px){body.reading .listpane,body.reading .bar{display:none}body:not(.reading) .readpane{display:none}.back{display:inline-flex;align-items:center;margin-bottom:12px}}
+@media(prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>MailRoom</h1>
+  <nav class="tabs" role="tablist" aria-label="Projects">
+    <button class="tab" role="tab" id="t-gassim" data-tab="gassim" aria-selected="true">GasSim bugs <span class="n" id="n-gassim">–</span></button>
+    <button class="tab" role="tab" id="t-planner" data-tab="planner" aria-selected="false">PlannerMayhem <span class="n" id="n-planner">–</span></button>
+  </nav>
+</header>
+<div class="bar">
+  <label class="search"><span aria-hidden="true">⌕</span><input id="q" type="search" placeholder="Search this tab" aria-label="Search this tab"></label>
+  <select id="ver" aria-label="GasSim version"><option value="">All versions</option></select>
+  <button class="btn" id="refresh">Refresh</button>
+  <span class="upd" id="upd"></span>
+</div>
+<main class="split">
+  <section class="pane listpane" aria-label="Messages"><div id="list"><p class="note">Loading your mail…</p></div></section>
+  <section class="pane readpane" aria-label="Reader"><div id="reader" class="reader"><div class="empty">Pick a message to read it here.</div></div></section>
+</main>
+<script>
+{
+const S='Gmail';
+const PM='hello@plannermayhem.eu';
+const TABS={
+  gassim:{q:'from:me subject:(GasSim bug)',keep:t=>/^GasSim\s+\S+\s+bug/i.test(t.subject)},
+  planner:{q:'{to:'+PM+' from:'+PM+' deliveredto:'+PM+'}',keep:()=>true}
+};
+const st={};
+for(const k in TABS)st[k]={ids:[],next:null,err:null,loaded:false,storedAt:null};
+const sums=new Map();
+let tab='gassim',sel=null,mcp=null;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+function fmtDate(d){
+  if(!d||isNaN(d))return'';
+  const n=new Date();
+  if(d.toDateString()===n.toDateString())return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  if(d.getFullYear()===n.getFullYear())return d.toLocaleDateString([],{day:'numeric',month:'short'});
+  return d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
+}
+function nameOf(m,addr){
+  const a=(m.addressDisplayNames||[]).find(x=>x.emailAddress===addr);
+  return a&&a.displayName?a.displayName:(addr||'');
+}
+function gs(subject){
+  const m=/^GasSim\s+(\S+)\s+bug:?\s*(.*)$/i.exec(subject||'');
+  return m?{ver:m[1],title:m[2].trim()}:null;
+}
+function summarize(t){
+  const ms=t.messages||[];
+  const f=ms[0]||{},l=ms[ms.length-1]||{};
+  const out=l.sender===PM;
+  return{id:t.id,subject:f.subject||'(no subject)',date:new Date(l.date||Number(l.internalDate)||NaN),
+    snippet:l.snippet||'',unread:ms.some(m=>(m.labelIds||[]).includes('UNREAD')),
+    who:out?'To: '+((l.toRecipients||[])[0]||''):nameOf(l,l.sender),out,count:ms.length||t.messageCount||1,url:t.viewUrl};
+}
+function errText(e){
+  const c=e&&e.code;
+  if(c==='none')return'Open this page in Claude (claude.ai or the Claude app) to load your Gmail.';
+  if(c==='needs_reauth')return'Gmail needs reconnecting. Reconnect it in claude.ai → Settings → Connectors, then press Refresh.';
+  if(c==='server_not_connected')return'Gmail is not connected for you. Add it in claude.ai → Settings → Connectors.';
+  if(c==='selection_required')return'You have more than one Gmail connected. Choose one in the prompt Claude shows.';
+  if(c==='not_in_manifest')return'Gmail was turned off for this page. Turn it back on from the page’s connector settings.';
+  if(c==='approval_required')return'This page needs your OK to read Gmail. Press Refresh to allow it.';
+  if(c==='blocked_by_policy')return'Reading Gmail is not available here.';
+  if(c==='held_export')return e.message||'Connectors cannot run on this page for you.';
+  if(c==='server_unavailable'||c==='upstream_error')return'Gmail did not answer just now. Showing what was loaded before. Press Refresh to try again.';
+  return'Could not load mail ('+esc(c||'unknown')+').';
+}
+const DENY=['needs_reauth','server_not_connected','not_in_manifest','blocked_by_policy','held_export','selection_required'];
+
+// small pool so dozens of threads do not hit Gmail at once
+let running=0;const queue=[];
+function pool(fn){return new Promise((res,rej)=>{queue.push({fn,res,rej});pump()})}
+function pump(){while(running<5&&queue.length){const j=queue.shift();running++;j.fn().then(j.res,j.rej).finally(()=>{running--;pump()})}}
+
+function getThread(id,fmt,refresh){
+  return pool(()=>mcp.callTool(S,'get_thread',{threadId:id,messageFormat:fmt},{cache:{staleTime:fmt==='MINIMAL'?300000:600000,gcTime:604800000,refresh:!!refresh}})).then(r=>r.payload);
+}
+async function fill(k,ids,refresh){
+  await Promise.all(ids.map(async id=>{
+    if(sums.has(id)&&!refresh)return;
+    try{const t=await getThread(id,'MINIMAL',refresh);if(t&&t.messages)sums.set(id,summarize(t))}catch(e){}
+  }));
+  st[k].ids=st[k].ids.filter(id=>!sums.has(id)||TABS[k].keep(sums.get(id)));
+  render();
+}
+function onSearch(k,ev,append){
+  const s=st[k];
+  if(ev.type==='error'){
+    s.err=ev.error;s.loaded=true;
+    if(DENY.includes(ev.error.code)){s.ids=[];sums.clear()}
+    render();return;
+  }
+  const p=ev.result.payload||{};
+  const ids=(p.threads||[]).map(t=>t.id).filter(Boolean);
+  s.err=null;s.loaded=true;
+  s.storedAt=ev.result.cache?ev.result.cache.storedAt:Date.now();
+  if(append){for(const id of ids)if(!s.ids.includes(id))s.ids.push(id)}else s.ids=ids;
+  s.next=p.nextPageToken||null;
+  render();fill(k,ids,false);
+}
+function watch(k){
+  mcp.watchTool(S,'search_threads',{query:TABS[k].q,pageSize:25},ev=>onSearch(k,ev,false),{cache:{staleTime:60000,gcTime:86400000},refetchInterval:300000});
+}
+async function more(){
+  const s=st[tab];if(!s.next)return;
+  const b=$('#more');if(b){b.disabled=true;b.textContent='Loading…'}
+  try{const r=await mcp.callTool(S,'search_threads',{query:TABS[tab].q,pageSize:25,pageToken:s.next});onSearch(tab,{type:'data',result:r},true)}
+  catch(e){s.err=e;render()}
+}
+
+function visible(k){
+  const q=$('#q').value.trim().toLowerCase(),v=$('#ver').value;
+  return st[k].ids.map(id=>sums.get(id)).filter(Boolean).filter(t=>{
+    if(k==='gassim'&&v&&(gs(t.subject)||{}).ver!==v)return false;
+    return!q||(t.subject+' '+t.who+' '+t.snippet).toLowerCase().includes(q);
+  }).sort((a,b)=>b.date-a.date);
+}
+function render(){
+  for(const k in TABS){
+    const n=st[k].ids.filter(id=>sums.has(id)).length;
+    $('#n-'+k).textContent=st[k].loaded?(n+(st[k].next?'+':'')):'–';
+    const b=$('#t-'+k);b.setAttribute('aria-selected',k===tab);
+  }
+  // version picker for GasSim
+  const vs=[...new Set(st.gassim.ids.map(id=>sums.get(id)).filter(Boolean).map(t=>(gs(t.subject)||{}).ver).filter(Boolean))].sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
+  const ver=$('#ver'),cur=ver.value;
+  ver.innerHTML='<option value="">All versions</option>'+vs.map(v=>'<option'+(v===cur?' selected':'')+'>'+esc(v)+'</option>').join('');
+  ver.hidden=tab!=='gassim';
+  const s=st[tab];
+  $('#upd').textContent=s.storedAt?'Updated '+fmtDate(new Date(s.storedAt)):'';
+  const rows=visible(tab);
+  let h='';
+  if(s.err)h+='<p class="note err">'+esc(errText(s.err))+'</p>';
+  if(!s.loaded)h+='<p class="note">Loading your mail…</p>';
+  else if(!rows.length&&!s.err)h+='<p class="note">'+(st[tab].ids.length&&!$('#q').value&&!$('#ver').value?'Loading messages…':'Nothing here'+($('#q').value||$('#ver').value?' for this filter.':' yet.'))+'</p>';
+  h+='<ul class="list">'+rows.map(t=>{
+    const g=tab==='gassim'?gs(t.subject):null;
+    const subj=g?'<span class="chip">'+esc(g.ver)+'</span>'+esc(g.title||'(no description)'):(t.out?'<span class="chip">Sent</span>':'')+esc(t.subject);
+    return'<li class="row'+(t.unread?' unread':'')+'" tabindex="0" data-id="'+esc(t.id)+'"'+(t.id===sel?' aria-current="true"':'')+'>'
+      +'<span class="who">'+esc(t.who)+(t.count>1?' ('+t.count+')':'')+'</span><span class="when">'+esc(fmtDate(t.date))+'</span>'
+      +'<span class="subj">'+subj+'</span><span class="snip">'+esc(t.snippet)+'</span></li>';
+  }).join('')+'</ul>';
+  if(s.next)h+='<button class="btn more" id="more">Load older</button>';
+  $('#list').innerHTML=h;
+}
+
+function parseBug(body){
+  const i=body.lastIndexOf('\n---\n');
+  if(i<0)return{text:body,meta:[]};
+  const text=body.slice(0,i).trim(),lines=body.slice(i+5).split('\n');
+  const meta=[];let last=null;
+  for(const raw of lines){
+    const l=raw.trim();if(!l)continue;
+    const m=/^(GasSim|Project|Window|Browser|Picture:?)\s+(.*)$/.exec(l);
+    if(m){last=[m[1].replace(':',''),m[2]];if(last[0]==='GasSim'){last=['Version',m[2]]}meta.push(last)}
+    else if(last)last[1]+=' '+l;
+    else meta.push(['',l]);
+  }
+  return{text,meta};
+}
+async function openThread(id){
+  sel=id;render();
+  document.body.classList.add('reading');
+  const t=sums.get(id),r=$('#reader');
+  const back='<button class="btn back" id="back">← Back</button>';
+  r.innerHTML=back+'<h2>'+esc(t?t.subject:'')+'</h2><p class="note">Opening…</p>';
+  if(window.innerWidth<900)window.scrollTo(0,0);
+  let th;
+  try{th=await getThread(id,'PLAIN_TEXT')}catch(e){if(sel===id)r.innerHTML=back+'<p class="note err">'+esc(errText(e))+'</p>';return}
+  if(sel!==id||!th)return;
+  const ms=th.messages||[];
+  let h=back+'<h2>'+esc((ms[0]||{}).subject||'(no subject)')+'</h2>';
+  for(const m of ms){
+    const body=m.plaintextBody||m.snippet||'';
+    const bug=gs(m.subject)?parseBug(body):{text:body,meta:[]};
+    h+='<article class="msg"><div class="mh"><b>'+esc(nameOf(m,m.sender))+' <span>'+esc(m.sender)+'</span></b><span>'+esc(new Date(m.date).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}))+'</span></div>'
+      +'<div class="mh"><span>To: '+esc((m.toRecipients||[]).join(', '))+'</span></div>';
+    if(bug.meta.length)h+='<table class="meta">'+bug.meta.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v)+'</td></tr>').join('')+'</table>';
+    h+='<div class="body">'+esc(bug.text)+'</div>';
+    const at=(m.attachments||[]).map(a=>a.filename).filter(Boolean);
+    if(at.length)h+='<div class="att">Attached: '+at.map(esc).join(', ')+'</div>';
+    h+='</article>';
+  }
+  const url=th.viewUrl||'';
+  if(/^https:\/\/mail\.google\.com\//.test(url))h+='<a class="open" href="'+esc(url)+'" target="_blank" rel="noopener">Open in Gmail ↗</a>';
+  r.innerHTML=h;
+  const s=sums.get(id);if(s&&s.unread){s.unread=false;render()}
+}
+function closeReader(){document.body.classList.remove('reading')}
+function setTab(k){
+  if(!TABS[k])k='gassim';
+  tab=k;sel=null;store.set('mailroom-tab',k);
+  if(location.hash!=='#'+k)history.replaceState(null,'','#'+k);
+  $('#reader').innerHTML='<div class="empty">Pick a message to read it here.</div>';
+  closeReader();render();
+}
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('#q').addEventListener('input',render);
+$('#ver').addEventListener('change',render);
+$('#list').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)openThread(r.dataset.id);if(e.target.id==='more')more()});
+$('#list').addEventListener('keydown',e=>{const r=e.target.closest('.row');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openThread(r.dataset.id)}});
+$('#reader').addEventListener('click',e=>{if(e.target.id==='back')closeReader()});
+addEventListener('hashchange',()=>setTab(location.hash.slice(1)));
+$('#refresh').addEventListener('click',async()=>{
+  if(!mcp)return;
+  const b=$('#refresh');b.disabled=true;b.textContent='Refreshing…';
+  try{
+    // a direct call (not a watch) so Claude can ask for Gmail access if needed
+    for(const k in TABS){
+      try{const r=await mcp.callTool(S,'search_threads',{query:TABS[k].q,pageSize:25},{cache:{refresh:true,staleTime:60000,gcTime:86400000}});onSearch(k,{type:'data',result:r},false);fill(k,st[k].ids,true)}
+      catch(e){onSearch(k,{type:'error',error:e})}
+    }
+  }finally{b.disabled=false;b.textContent='Refresh'}
+});
+
+const start=(location.hash.slice(1)in TABS)?location.hash.slice(1):(store.get('mailroom-tab')||'gassim');
+setTab(start);
+(async()=>{
+  try{mcp=window.claude&&await window.claude.use('mcp')}catch(e){mcp=null}
+  if(!mcp){
+    for(const k in TABS){st[k].loaded=true;st[k].err={code:'none'}}
+    $('#list').innerHTML='<p class="note err">Open this page in Claude (claude.ai or the Claude app) to load your Gmail.</p>';
+    return;
+  }
+  for(const k in TABS)watch(k);
+})();
+}
+</script>
+</body>
+</html>
