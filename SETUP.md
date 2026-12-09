@@ -30,7 +30,7 @@ All of this happens in the [Google Cloud Console](https://console.cloud.google.c
 
 ## 3. Connect the app
 
-Open the app and paste the Client ID when it asks. It's saved on that device only. If you'd rather have it work on every device without pasting, put it in the `CLIENT_ID` line at the top of `docs/app.js` and push.
+The Client ID for the `mailroom-517219` Google Cloud project is already set in the `CLIENT_ID` line at the top of `docs/app.js`, so every device goes straight to sign-in. If you ever create a new Client ID, replace it there and push. You can also clear that line and paste the ID into the app on each device, where it's saved for that device only.
 
 Then tap **Sign in with Google** and allow read-only Gmail access. Because the app is in Testing mode, Google shows an "app isn't verified" screen. That's expected for your own app: choose **Continue**.
 

@@ -1,7 +1,7 @@
 // MailRoom: reads Gmail directly with Google sign-in (read-only scope).
 {
 // Put your Google OAuth Client ID here so every device has it, or paste it in the app (saved per device).
-const CLIENT_ID = '';
+const CLIENT_ID = '826625370392-nr3jmjdi6jflkag8qgrbe37q1algkvqd.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/';
 const PM = 'hello@plannermayhem.eu';
